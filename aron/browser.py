@@ -58,7 +58,7 @@ class URL:
 
         self.response_headers = {}
 
-    def request(self, raw=False):
+    def request(self, raw=False, default_cache_ttl=0):
         cache_key = (self.scheme, self.request_headers["Host"], self.port, self.path) 
         cachedData = cache.get(cache_key)
         
@@ -130,9 +130,22 @@ class URL:
                     body_bytes = gzip.decompress(body_bytes)
             except socket.timeout:
                 pass
-        
-        if (200 <= self.status_code < 300) and (self.response_headers.get("cache-control") != "no-store"):
-            cache.put(cache_key, content, self.response_headers)
+        cache_control = self.response_headers.get("cache-control")
+        if not cache_control and not (200 <= self.status_code < 300):
+            print("[CACHE] DENIED")
+        else:
+            if "no-cache" in cache_control or "private" in cache_control:
+                print("[CACHE] NOT CACHEABLE")
+            elif "no-store" in cache_control:
+                print("[CACHE] NO STORE")
+            else:
+                cache_entry = {
+                    "url": cache_key,
+                    "body": content,
+                    "cache_control": cache_control,
+                    "ttl": default_cache_ttl,
+                }
+                cache.put(cache_entry)
         if raw:
             return body_bytes
         
